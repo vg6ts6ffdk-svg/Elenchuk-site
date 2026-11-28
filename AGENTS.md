@@ -11,3 +11,14 @@ Read `docs/ROSEEN-MASTER-PROMPT.md` before changing this project. The visual sou
 - Run `npm run check`, `npm test`, `npm run build`, `node scripts/check-site.mjs dist` and browser QA for UI changes. Report what actually ran.
 - Do not publish unfinished checkout, charge money, send customer messages, change DNS/mail, buy services, expose secrets or migrate/delete production data without the required approval.
 - Keep `docs/EXECUTION-STATUS.md` honest. A document or an issue is not proof of a running autonomous agent or of a completed store.
+
+## Efficient execution and resource control
+
+- Start with the smallest relevant context: locate the target files, existing implementation, and tests before editing. Read the required master prompt once per task; reload relevant sections only when needed.
+- Prefer the simplest maintainable solution using the existing HTML/CSS/JS and Node.js stack. Reuse components and installed dependencies. Add a dependency only when necessary; explain its benefit, compatibility and cost.
+- Verify unfamiliar or version-sensitive APIs against official documentation and the installed version. Never invent endpoints, options, commands, or test results.
+- Make focused changes; avoid unrelated refactors, repeated identical tool calls, full-repository dumps, and unnecessarily large generated outputs. Batch independent reads/checks when safe. Do not reduce necessary verification to save tokens.
+- Respect the approved budget. Do not enable paid tiers, metered services or new billable integrations without explicit owner approval. Estimate material recurring costs before proposing a change.
+- Protect existing user changes, validate inputs and server-side permissions, and keep credentials out of source, client bundles and logs. Never disable security controls to make a test pass.
+- For implementation changes, run the required checks above and targeted regression tests. For documentation-only changes, verify the diff and file contents; report which checks were not run and why. Never report deployment, successful tests, or token savings without evidence.
+- Finish with a concise report: changes, commit/PR, actual checks, blockers and next action. Do not repeat unchanged requirements or promise background work.
