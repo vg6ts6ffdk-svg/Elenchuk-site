@@ -63,10 +63,28 @@ export function sitePage(html,file,{storefront=false,config=settings}={}) {
   const section=services.some(s=>s[0]===file)?'services.html':file;
   const primary=[['index.html','Главная'],['services.html','Услуги'],['about.html','О компании'],['faq.html','FAQ'],['contacts.html','Контакты']];
   const links=primary.map(([href,name])=>`<a href="${href}"${href===file?' aria-current="page"':href===section?' aria-current="location"':''}>${name}</a>`).join('');
-  const secondary=[['directions.html','Направления'],['news.html','Новости'],...(storefront?[['shop.html','Магазин'],['cart.html','Корзина'],['account.html','Кабинет']]:[])];
+  const secondary=[['directions.html','Направления'],['news.html','Новости'],...(storefront?[['shop.html','Магазин (скоро)']]:[])];
   const extra=secondary.map(([href,name])=>`<a href="${href}"${href===file?' aria-current="page"':((/^briefing-/.test(file)&&href==='news.html')||(/^(shop-|product-)/.test(file)&&href==='shop.html'))?' aria-current="location"':''}>${name}</a>`).join('');
   out=out.replace(/<nav\b[^>]*class="nav"[^>]*>[\s\S]*?<\/nav>/,`<nav class="nav" aria-label="Основная навигация">${links}</nav>`);
   out=out.replace(/<nav\b[^>]*class="mobile-nav"[^>]*>[\s\S]*?<\/nav>/,`<nav id="mobile-menu" class="mobile-nav" aria-label="Мобильная навигация">${links}<a href="contacts.html#request">Оставить заявку ↗</a><div class="mobile-secondary" role="group" aria-label="Другие разделы">${extra}</div></nav>`);
+  const contactLinks=[];
+  if(config.telephone) {
+    if(!/^\+[1-9]\d{6,14}$/.test(config.telephone)) throw new Error('Invalid public telephone');
+    contactLinks.push(`<a href="tel:${esc(config.telephone)}">${esc(config.telephone)}</a>`);
+  }
+  if(config.email) {
+    if(!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(config.email)) throw new Error('Invalid public email');
+    contactLinks.push(`<a href="mailto:${esc(config.email)}">${esc(config.email)}</a>`);
+  }
+  if(config.telegram) {
+    if(!/^https:\/\/t\.me\/[A-Za-z0-9_]{5,32}$/.test(config.telegram)) throw new Error('Invalid public Telegram');
+    contactLinks.push(`<a href="${esc(config.telegram)}">Telegram</a>`);
+  }
+  if(contactLinks.length) {
+    const contacts=contactLinks.join(' · ');
+    out=out.replace('</footer>',`<nav class="container footer-nav" aria-label="Связь с сервисом">${contacts}</nav></footer>`);
+    out=out.replace('</nav>\n</details>',`<div class="mobile-secondary">${contacts}</div></nav>\n</details>`);
+  }
   const secondaryNav=`<nav class="container footer-nav" aria-label="Другие разделы">${extra}</nav>`;
   out=out.includes('<p class="illustration-note">')
     ?out.replace('<p class="illustration-note">',secondaryNav+'<p class="illustration-note">')
