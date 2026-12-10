@@ -9,8 +9,8 @@ export const categories = Object.freeze([
   { id: 'service-kits', name: 'Сервисные комплекты', detail: 'Наборы для обслуживания и ремонта' }
 ]);
 export function storefrontEnabled(env = process.env) {
-  // The read-only storefront is public in Vercel Preview and Production. Checkout remains independently disabled until commercial launch gates pass.
-  return env.VERCEL_ENV === 'preview' || env.VERCEL_ENV === 'production' || env.ROSEEN_STOREFRONT_PUBLIC === '1' || (env.NODE_ENV !== 'production' && env.ROSEEN_STOREFRONT_PREVIEW === '1');
+  // The live release is service-only. The catalogue can be exercised in isolated QA.
+  return env.NODE_ENV !== 'production' && !env.VERCEL_ENV && env.ROSEEN_STOREFRONT_PREVIEW === '1';
 }
 export function readCatalog() {
   const data = JSON.parse(fs.readFileSync(new URL('./catalog.json', import.meta.url), 'utf8'));
@@ -42,3 +42,7 @@ export function storePageNames() {
   return ['shop.html', 'cart.html', 'account.html', ...categories.map(c => categoryPage(c.id)), ...publicCatalog().products.map(p => p.url)];
 }
 export function storeMediaFiles() { return [...new Set(publicCatalog().products.map(p => p.image).filter(Boolean))]; }
+
+// Bookmarks from the first catalogue still lead to a usable service request.
+export const retiredStorePages = ['shop.html', 'cart.html', 'account.html', ...categories.map(c => categoryPage(c.id))];
+export const partsRequestUrl = '/contacts.html?requestMode=selection#request';

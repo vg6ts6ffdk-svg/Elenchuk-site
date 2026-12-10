@@ -21,7 +21,7 @@ try {
   browser=await driver.launch();
   for(const width of [390,1440]) {
    const context=await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce'}),page=await context.newPage();
-   for(const file of ['index.html','services.html','directions.html','about.html','faq.html','contacts.html','news.html','briefing-2026-09-28.html','shop.html','cart.html','account.html','404.html']) {
+   for(const file of ['index.html','services.html','directions.html','about.html','faq.html','contacts.html','news.html','briefing-2026-09-28.html',...(fs.existsSync(path.join(root,'store-data.json'))?['shop.html','cart.html','account.html']:[]),'404.html']) {
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/api/requests',r=>r.fulfill({status:503,contentType:'application/json',body:'{"error":"Isolated QA only"}'}));
     await page.goto(base+'/'+file);await page.evaluate(()=>document.fonts.ready);

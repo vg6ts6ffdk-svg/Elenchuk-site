@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { publicFiles, generatedFiles, previewEnabled } from '../public-files.mjs';
 import { brandPage, brandScript } from './brand-pages.mjs';
+import { retiredStorePages, partsRequestUrl } from '../storefront/settings.mjs';
 import { renderStoreFiles } from '../storefront/render.mjs';
 import { build } from 'esbuild';
 import { sitePage } from './site-pages.mjs';
@@ -43,6 +44,10 @@ for (const file of publicFiles.filter(file => file.endsWith('.html'))) {
   const html = fs.readFileSync(path.join(dist, file), 'utf8').replace(/(src|href)="([^"?#]+\.(?:js|css|svg|png|jpg|webp))"/g,
     (match, attr, name) => hashes.has(name.replace(/^\//,'')) ? `${attr}="${name}?v=${hashes.get(name.replace(/^\//,''))}"` : match);
   fs.writeFileSync(path.join(dist, file), html);
+}
+if (!previewEnabled) {
+  const redirect = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="robots" content="noindex,follow"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="0;url=${partsRequestUrl}"><title>Подбор запчастей — РОСИН</title></head><body><main><h1>Подбор запчастей</h1><a href="${partsRequestUrl}">Перейти к заявке</a></main></body></html>`;
+  for (const page of retiredStorePages) fs.writeFileSync(path.join(dist, page), redirect);
 }
 fs.writeFileSync(path.join(dist, '.nojekyll'), '');
 console.log(`Built ${publicFiles.length} public files in dist. Brandbook: 5.0 (owner refinements). API: ${url.origin}. Storefront: ${previewEnabled ? 'preview / checkout closed' : 'disabled'}`);

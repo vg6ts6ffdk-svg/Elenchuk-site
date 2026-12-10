@@ -1,5 +1,10 @@
 # Slower motion and deterministic Service QA — 5 October 2026
 
+## 10 декабря 2026 · Сервис и заявки
+В текущем выпуске посетители могут обратиться в ремонт и запросить подбор запчасти. Старые адреса магазина, категорий, корзины и кабинета ведут к форме. Код каталога сохранён для следующего этапа.
+Корпоративная почта — отдельная задача. На дату проверки MX и SPF ведут в Lark, владение доменом также подтверждено в Zoho. Для завершения нужны проверенный рабочий ящик и тест доставки в обе стороны.
+
+
 Baseline main: `faa3911e72ce3ccaf4cc6efa88bf29dc9e5399b0` (released PR #44).
 Owner asked to continue and reported content animations were too fast on mobile
 and desktop. Content now uses a gradual 600ms fade, with no touch translation or
