@@ -60,10 +60,10 @@ export function structuredData(html,file,config=settings) {
 export function sitePage(html,file,{storefront=false,config=settings}={}) {
   if(!html.includes('site-header')) return html;
   let out=html;
-  const section=services.some(s=>s[0]===file)?'services.html':file;
-  const primary=[['index.html','Главная'],['services.html','Услуги'],['about.html','О компании'],['faq.html','FAQ'],['contacts.html','Контакты']];
+  const section=services.some(s=>s[0]===file)?'services.html':/^(robotics|electronics|professional)\.html$/.test(file)?'directions.html':file;
+  const primary=[['index.html','Главная'],['directions.html','Направления'],['services.html','Услуги'],['about.html','О компании'],['contacts.html','Контакты']];
   const links=primary.map(([href,name])=>`<a href="${href}"${href===file?' aria-current="page"':href===section?' aria-current="location"':''}>${name}</a>`).join('');
-  const secondary=[['directions.html','Направления'],['news.html','Новости'],...(storefront?[['shop.html','Магазин'],['cart.html','Корзина'],['account.html','Кабинет']]:[['contacts.html?requestMode=selection#request','Подбор запчастей']])];
+  const secondary=[['faq.html','Вопросы и ответы'],['news.html','Новости'],...(storefront?[['shop.html','Магазин'],['cart.html','Корзина'],['account.html','Кабинет']]:[['contacts.html?requestMode=selection#request','Подбор запчастей']])];
   const extra=secondary.map(([href,name])=>`<a href="${href}"${href===file?' aria-current="page"':((/^briefing-/.test(file)&&href==='news.html')||(/^(shop-|product-)/.test(file)&&href==='shop.html'))?' aria-current="location"':''}>${name}</a>`).join('');
   out=out.replace(/<nav\b[^>]*class="nav"[^>]*>[\s\S]*?<\/nav>/,`<nav class="nav" aria-label="Основная навигация">${links}</nav>`);
   out=out.replace(/<nav\b[^>]*class="mobile-nav"[^>]*>[\s\S]*?<\/nav>/,`<nav id="mobile-menu" class="mobile-nav" aria-label="Мобильная навигация">${links}<a href="contacts.html#request">Оставить заявку ↗</a><div class="mobile-secondary" role="group" aria-label="Другие разделы">${extra}</div></nav>`);
