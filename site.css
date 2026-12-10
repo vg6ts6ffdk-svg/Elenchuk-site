@@ -33,3 +33,10 @@ button:focus-visible { outline:3px solid var(--accent-light); outline-offset:4px
 .analytics-choice p { color:var(--muted); font-size:14px; }
 .analytics-choice .actions { margin:12px 0 0; }
 .analytics-settings { border:0; background:none; color:var(--accent-light); text-decoration:underline; min-height:44px; padding:8px 0; }
+
+.section.request { scroll-margin-top:var(--header,80px); }
+.form .form-note { font-size:14px; line-height:1.5; }
+@media (max-width:540px) {
+  .hero .actions { display:grid; grid-template-columns:1fr; gap:10px; }
+  .hero .actions .btn { width:100%; justify-content:center; }
+}
