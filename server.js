@@ -9,7 +9,8 @@ import path from "node:path";
 import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from 'node:url';
-import { publicFiles } from './public-files.mjs';
+import { retiredStorePages, partsRequestUrl } from './storefront/settings.mjs';
+import { previewEnabled, publicFiles } from './public-files.mjs';
 import { cleanFiles, fields, fileFilter, validateFiles, rateLimit } from './security.mjs';
 import { settings } from './scripts/site-pages.mjs';
 import { analyticsPolicy } from './scripts/analytics-policy.mjs';
@@ -520,6 +521,9 @@ app.get('/briefings.html', (_req, res) => res.redirect(301, '/news.html'));
 app.get('/robots.html', (_req, res) => res.redirect(301, '/robotics.html'));
 app.get('/request.html', (_req, res) => res.redirect(301, '/contacts.html#request'));
 
+if (!previewEnabled) {
+  app.get(retiredStorePages.map(page => '/' + page), (_req, res) => res.redirect(302, partsRequestUrl));
+}
 app.get("/{*splat}", (req, res) => {
   const name=req.path==='/'?'index.html':req.path.slice(1);
   const base=fs.existsSync(path.join(ROOT,'dist/index.html'))?path.join(ROOT,'dist'):ROOT;

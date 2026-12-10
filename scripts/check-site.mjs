@@ -61,5 +61,10 @@ if(target!==root) {
 if(target!==root) for(const forbidden of ['server.js','page-template.html','.env','.env.example','package.json','data','style.css.bak']) {
   if(fs.existsSync(path.join(target,forbidden))) errors.push('Private file published: '+forbidden);
 }
+if (target !== root && !previewEnabled) {
+  if (exists('store-data.json')) errors.push('Service release contains a catalogue');
+  if (docs.get('index.html').includes('href="shop.html"')) errors.push('Service navigation links to the shop');
+  if (!docs.get('index.html').includes('contacts.html?requestMode=selection#request')) errors.push('Parts request is missing');
+}
 if(errors.length) { console.error(errors.join('\n')); process.exit(1); }
 console.log('PASS: '+pages.length+' pages; '+references+' local references; form configuration; JavaScript syntax; public file allowlist.');
