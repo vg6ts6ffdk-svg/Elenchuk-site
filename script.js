@@ -51,22 +51,85 @@
     fetch(endpoint.href, {credentials:'omit', cache:'no-store', referrerPolicy:'no-referrer', signal:controller.signal})
       .catch(() => {}).finally(() => clearTimeout(timeout));
   }
-  // Preserve the service/store handoff without loading the catalogue runtime.
-  const context = new URLSearchParams(location.search);
-  if (['selection','installation'].includes(context.get('requestMode'))) {
-    const form = document.querySelector('#request-form');
-    const sku = (context.get('serviceSku') || '').slice(0,128), equipment = (context.get('equipment') || '').slice(0,180);
-    const model = form?.querySelector('[name=model]'), problem = form?.querySelector('[name=problem]');
-    if(model && !model.value.trim()) model.value=equipment;
-    if(problem && !problem.value.trim()) problem.value=[context.get('requestMode')==='installation'?'Нужна установка запчасти.':'Нужен подбор и проверка совместимости.',sku && `Артикул / запрос: ${sku}`,equipment && `Оборудование: ${equipment}`].filter(Boolean).join('\n');
+  // The contact page is also used by existing links from the catalogue.
+  function goal(name, form, mode) {
+    try { window.ROSEEN_TRACK?.(name, {form_id:form.id, mode}); } catch { /* Optional. */ }
   }
+  const context = new URLSearchParams(location.search);
   all('#request-form, #repairForm').forEach(form => {
-    form.addEventListener('focusin', warmService, {once:true});
-    form.addEventListener('pointerdown', warmService, {once:true});
     const submit = form.querySelector('[type="submit"]');
     const status = form.querySelector('.form-status');
     const fileInput = form.querySelector('[name="files"]');
     const fileHelp = form.querySelector('#file-help');
+    const modeGroup = form.querySelector('.request-mode');
+    const contact = form.querySelector('#contact');
+    const model = form.querySelector('#model');
+    const problem = form.querySelector('#problem');
+    const fallback = form.querySelector('.mail-fallback');
+    const options = form.querySelector('.form-options');
+    const requested = context.get('requestMode');
+    const installation = requested === 'installation';
+    const drafts = {repair:problem.value, selection:''};
+    let mode = 'repair';
+    function choose(next) {
+      drafts[mode] = problem.value;
+      mode = next;
+      problem.value = drafts[mode];
+      const parts = mode === 'selection';
+      for (const button of modeGroup.querySelectorAll('button')) {
+        button.setAttribute('aria-pressed',String(button.dataset.mode === mode));
+      }
+      const hint = form.querySelector('.mode-hint');
+      hint.hidden = !parts;
+      hint.textContent = parts ? 'Укажите модель или приложите фото шильдика. Если знаете артикул, добавьте его к описанию.' : '';
+      form.querySelector('label[for="problem"]').textContent = parts ? 'Какая деталь нужна? *' : 'Что произошло? *';
+      problem.placeholder = parts ? 'Например, ремень привода щёток' : 'Опишите симптом или код ошибки';
+      // Keep the model visible and early in the tab order for spare parts.
+      const modelField = model.closest('.field');
+      const detailGrid = options.querySelector('.form-grid');
+      const equipmentField = form.querySelector('#equipment_type').closest('.field');
+      const contactField = contact.closest('.field');
+      contactField.classList.toggle('full',parts);
+      if (parts) {
+        equipmentField.after(modelField);
+        problem.closest('.field').after(contactField);
+      } else {
+        detailGrid.prepend(modelField);
+        equipmentField.after(contactField);
+      }
+      options.querySelector('summary').textContent = parts ? 'Добавить фото или видео' : 'Добавить модель, фото или видео';
+      options.open = parts || !!model.value || !!fileInput.files.length || !!form.querySelector('#video_link').value;
+      submit.textContent = parts ? (installation ? 'Запросить установку ↗' : 'Подобрать запчасть ↗') : 'Отправить заявку ↗';
+    }
+    if (modeGroup) {
+      modeGroup.hidden = false;
+      const sku = (context.get('serviceSku') || '').trim().slice(0,128);
+      const equipment = (context.get('equipment') || '').trim().slice(0,180);
+      if (equipment && !model.value.trim()) model.value = equipment;
+      if (equipment === 'PUDU CC1') form.querySelector('#equipment_type').value='Робототехника';
+      if (sku) drafts.selection = 'Артикул / запрос: ' + sku;
+      choose(installation || requested==='selection' ? 'selection' : 'repair');
+      modeGroup.addEventListener('click', event => {
+        const next = event.target.closest('button')?.dataset.mode;
+        if (!next || next === mode || submit.disabled) return;
+        choose(next);
+        goal('request_mode',form,mode);
+        if (!status.classList.contains('is-success')) status.classList.remove('show','is-error');
+      });
+      // Open the connection on arrival, before the first keystroke.
+      warmService();
+    } else if (location.hash === '#request') warmService();
+    contact.addEventListener('input', () => {
+      contact.setCustomValidity('');
+      if (contact.validity.patternMismatch) contact.setCustomValidity('Введите телефон с кодом страны, email или имя в Telegram с @.');
+    });
+    contact.addEventListener('change', () => {
+      contact.value = contact.value.trim();
+      if (!contact.validity.patternMismatch) contact.setCustomValidity('');
+    });
+    form.addEventListener('input', () => goal('request_start',form,mode), {once:true});
+    form.addEventListener('focusin', warmService, {once:true});
+    form.addEventListener('pointerdown', warmService, {once:true});
     form.addEventListener('invalid', event => {
       const details=event.target.closest('details');
       if(details)details.open=true;
@@ -84,10 +147,15 @@
       }
     };
     fileInput?.addEventListener('change', describeFiles);
-    form.addEventListener('reset', () => { setTimeout(describeFiles, 0); });
+    form.addEventListener('reset', () => {
+      contact.setCustomValidity('');
+      drafts.repair = drafts.selection = '';
+      setTimeout(describeFiles, 0);
+    });
     form.addEventListener('submit', async event => {
       event.preventDefault();
       if (submit.disabled) return;
+      if (fallback) fallback.hidden = true;
       status.classList.add('show');
       status.classList.remove('is-error','is-success');
       status.textContent = 'Проверяем заявку…';
@@ -100,6 +168,17 @@
           if (source !== target) data.delete(source);
         }
         if (!data.get('equipment_type') || !data.get('problem') || !data.get('contact')) throw new Error('Заполните направление, описание неисправности и контакт.');
+        if (mode === 'selection') {
+          if (!data.get('model') && ![...fileInput.files].some(file => file.type.startsWith('image/'))) {
+            options.open = true;
+            model.focus();
+            throw new Error('Для подбора укажите модель или приложите фото шильдика.');
+          }
+          const prefix = installation ? 'Установка запчасти' : 'Подбор запчасти';
+          const details = prefix + ' · ' + data.get('problem');
+          if (details.length > 5000) throw new Error('Сократите описание детали.');
+          data.set('problem', details);
+        }
         const video = String(form.querySelector('#video_link')?.value || data.get('video_link') || '').trim();
         data.delete('video_link');
         if (video) {
@@ -124,26 +203,33 @@
         status.textContent = 'Отправляем заявку. Не закрывайте страницу…';
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 120000);
+        const delay = setTimeout(() => {
+          status.textContent = 'Ждём подтверждения сервиса. Оставьте страницу открытой и не отправляйте заявку повторно.';
+        }, 6000);
         let response;
         try {
           const endpoint=new URL(window.ROSEEN_API_BASE.replace(/\/$/, '') + '/api/requests',location.origin);
           if(endpoint.protocol!=='https:' && !(['localhost','127.0.0.1','[::1]'].includes(endpoint.hostname) && endpoint.origin===location.origin)) throw new Error('Сервис заявок должен использовать HTTPS. Данные остались в форме.');
           response = await fetch(endpoint.href, { method: 'POST', body: data, signal: controller.signal });
-        } finally { clearTimeout(timeout); }
+        } finally { clearTimeout(timeout); clearTimeout(delay); }
         const result = await response.json().catch(() => null);
-        if (!response.ok || !Number.isInteger(result?.id)) throw new Error(result?.error || 'Сервис не подтвердил получение заявки. Данные сохранены в форме.');
+        if (!response.ok || !Number.isSafeInteger(result?.id) || result.id <= 0) throw new Error(result?.error || 'Сервис не подтвердил получение заявки. Данные сохранены в форме.');
         status.textContent = `Заявка №${result.id} принята. Сохраните номер — мы свяжемся по указанному контакту.`;
         status.classList.add('is-success');
-        try { window.ROSEEN_TRACK?.('request_sent',{form_id:form.id}); } catch { /* Optional analytics cannot break a saved request. */ }
+        goal('request_sent', form, mode);
         form.reset();
+        if (modeGroup) choose(mode);
       } catch (error) {
+        goal('request_error',form,mode);
+        if (fallback) fallback.hidden = !submit.disabled;
         status.classList.add('is-error');
         status.textContent = error.name === 'AbortError'
-          ? 'Ответ сервиса не получен вовремя. Заявка могла быть принята; сохраните данные и не отправляйте её многократно.'
-          : error instanceof TypeError ? 'Нет соединения с сервисом. Проверьте интернет; данные остались в форме.' : error.message;
+          ? 'Ответ сервиса не получен вовремя. Заявка могла быть принята. Сохраните данные и не отправляйте её многократно.'
+          : error instanceof TypeError ? 'Нет соединения с сервисом. Данные остались в форме. Проверьте подключение.' : error.message;
       } finally {
         submit.disabled = false;
         form.removeAttribute('aria-busy');
+        if (status.getBoundingClientRect().bottom > innerHeight) status.scrollIntoView({block:'center'});
       }
     });
   });

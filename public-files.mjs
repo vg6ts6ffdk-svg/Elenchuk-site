@@ -3,7 +3,7 @@ export const servicePages = [
   'index.html', 'directions.html', 'services.html', 'robotics.html',
   'electronics.html', 'appliances.html', 'professional.html', 'diagnostika.html',
   'remont.html', 'servis.html', 'engineering.html', 'about.html', 'faq.html',
-  'contacts.html', 'request.html', 'robots.html', 'admin.html', '404.html'
+  'contacts.html', 'pudu-cc1.html', 'request-data.html', 'request.html', 'robots.html', 'admin.html', '404.html'
 ];
 export const previewEnabled = storefrontEnabled();
 export const generatedPages = previewEnabled ? storePageNames() : [];

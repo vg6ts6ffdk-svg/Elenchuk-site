@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { validContact } from './scripts/contact.mjs';
 import fs from 'node:fs';
 
 export const invalid = message => Object.assign(new Error(message), {status:400});
@@ -14,6 +15,7 @@ export function fields(body = {}) {
     if(typeof raw!=='string' || raw.trim().length>max || (key!=='model' && !raw.trim())) throw invalid('Проверьте поле: '+key);
     output[key]=raw.trim();
   }
+  if (!validContact(output.contact)) throw invalid('Проверьте телефон, email или имя Telegram с @.');
   return output;
 }
 const extensions={
