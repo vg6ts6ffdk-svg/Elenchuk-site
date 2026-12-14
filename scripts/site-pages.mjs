@@ -1,9 +1,10 @@
 import fs from 'node:fs';
+import { contactPattern } from './contact.mjs';
 export const settings = JSON.parse(fs.readFileSync(new URL('../site-settings.json', import.meta.url), 'utf8'));
 const esc = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const text = html => html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 const url = file => settings.url + (file === 'index.html' ? '/' : '/' + file);
-const labels = { 'directions.html':'Направления', 'services.html':'Услуги', 'about.html':'О компании', 'faq.html':'FAQ', 'contacts.html':'Контакты', 'news.html':'Новости', 'robotics.html':'Робототехника', 'electronics.html':'Электроника', 'professional.html':'Профессиональное оборудование', 'diagnostika.html':'Диагностика', 'remont.html':'Ремонт', 'servis.html':'Обслуживание', 'engineering.html':'Инжиниринг', 'shop.html':'Магазин', 'cart.html':'Корзина', 'account.html':'Кабинет' };
+const labels = { 'pudu-cc1.html':'PUDU CC1', 'request-data.html':'Данные заявки', 'directions.html':'Направления', 'services.html':'Услуги', 'about.html':'О компании', 'faq.html':'FAQ', 'contacts.html':'Контакты', 'news.html':'Новости', 'robotics.html':'Робототехника', 'electronics.html':'Электроника', 'professional.html':'Профессиональное оборудование', 'diagnostika.html':'Диагностика', 'remont.html':'Ремонт', 'servis.html':'Обслуживание', 'engineering.html':'Инжиниринг', 'shop.html':'Магазин', 'cart.html':'Корзина', 'account.html':'Кабинет' };
 const services = [
   ['diagnostika.html','Диагностика','Диагностика робототехники, электроники и профессионального оборудования.'],
   ['remont.html','Ремонт','Ремонт робототехники, электроники и профессионального оборудования.'],
@@ -12,6 +13,7 @@ const services = [
 ];
 export function businessSchema(config = settings) {
   const business = {'@type':'Organization','@id':settings.url + '/#business',name:config.name,alternateName:config.alternateName,url:settings.url,logo:settings.url + '/assets/brand/roseen-wordmark.svg'};
+  if(config.email) business.email=config.email;
   if(config.telephone) {
     if(!/^\+[1-9]\d{6,14}$/.test(config.telephone)) throw new Error('Confirmed telephone must use E.164');
     business.telephone=config.telephone;
@@ -41,7 +43,7 @@ export function businessSchema(config = settings) {
 export function crumbs(html,file) {
   if(['index.html','404.html'].includes(file)) return [];
   const title=text(html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/)?.[1]||labels[file]||'');
-  const parent=/^(robotics|electronics|professional)\.html$/.test(file)?'directions.html'
+  const parent=file==='pudu-cc1.html'?'robotics.html':/^(robotics|electronics|professional)\.html$/.test(file)?'directions.html'
     :services.some(s=>s[0]===file)?'services.html':/^briefing-/.test(file)?'news.html'
     :/^(shop-|product-)/.test(file)?'shop.html':null;
   return [['Главная','index.html'],...(parent?[[labels[parent],parent]]:[]),[labels[file]||title,file]];
@@ -49,6 +51,7 @@ export function crumbs(html,file) {
 export function structuredData(html,file,config=settings) {
   const graph=[businessSchema(config)];
   for(const [page,name,description] of services) if(['index.html','services.html',page].includes(file)) graph.push({'@type':'Service','@id':url(page)+'#service',name,serviceType:name,description,url:url(page),provider:{'@id':settings.url+'/#business'}});
+  if(file==='pudu-cc1.html') graph.push({'@type':'Service',name:'Диагностика, ремонт и обслуживание PUDU CC1',url:url(file),provider:{'@id':settings.url+'/#business'}});
   if(file==='faq.html') {
     const mainEntity=[...html.matchAll(/<details\b[^>]*class="[^"]*\bfaq\b[^"]*"[^>]*>([\s\S]*?)<\/details>/g)].map(m=>({'@type':'Question',name:text(m[1].match(/<summary[^>]*>([\s\S]*?)<\/summary>/)?.[1]||''),acceptedAnswer:{'@type':'Answer',text:text(m[1].replace(/<summary[^>]*>[\s\S]*?<\/summary>/,''))}}));
     if(mainEntity.length) graph.push({'@type':'FAQPage','@id':url(file)+'#faq',mainEntity});
@@ -60,14 +63,19 @@ export function structuredData(html,file,config=settings) {
 export function sitePage(html,file,{storefront=false,config=settings}={}) {
   if(!html.includes('site-header')) return html;
   let out=html;
-  const section=services.some(s=>s[0]===file)?'services.html':/^(robotics|electronics|professional)\.html$/.test(file)?'directions.html':file;
+  const section=file==='pudu-cc1.html'?'directions.html':services.some(s=>s[0]===file)?'services.html':/^(robotics|electronics|professional)\.html$/.test(file)?'directions.html':file;
   const primary=[['index.html','Главная'],['directions.html','Направления'],['services.html','Услуги'],['about.html','О компании'],['contacts.html','Контакты']];
   const links=primary.map(([href,name])=>`<a href="${href}"${href===file?' aria-current="page"':href===section?' aria-current="location"':''}>${name}</a>`).join('');
   const secondary=[['faq.html','Вопросы и ответы'],['news.html','Новости'],...(storefront?[['shop.html','Магазин'],['cart.html','Корзина'],['account.html','Кабинет']]:[['contacts.html?requestMode=selection#request','Подбор запчастей']])];
   const extra=secondary.map(([href,name])=>`<a href="${href}"${href===file?' aria-current="page"':((/^briefing-/.test(file)&&href==='news.html')||(/^(shop-|product-)/.test(file)&&href==='shop.html'))?' aria-current="location"':''}>${name}</a>`).join('');
   out=out.replace(/<nav\b[^>]*class="nav"[^>]*>[\s\S]*?<\/nav>/,`<nav class="nav" aria-label="Основная навигация">${links}</nav>`);
   out=out.replace(/<nav\b[^>]*class="mobile-nav"[^>]*>[\s\S]*?<\/nav>/,`<nav id="mobile-menu" class="mobile-nav" aria-label="Мобильная навигация">${links}<a href="contacts.html#request">Оставить заявку ↗</a><div class="mobile-secondary" role="group" aria-label="Другие разделы">${extra}</div></nav>`);
-  const secondaryNav=`<nav class="container footer-nav" aria-label="Другие разделы">${extra}</nav>`;
+  if (/^(diagnostika|remont|servis|engineering)\.html$/.test(file)) {
+    out=out.replace('<section class="section request">','<section class="section request" id="request">')
+      .replace(/(<main\b[\s\S]*?<\/main>)/, main=>main.replaceAll('href="contacts.html#request"', 'href="#request"'));
+  }
+  const mail=config.email ? `<a class="mail-link" href="mailto:${esc(config.email)}">${esc(config.email)}</a>` : '';
+  const secondaryNav=`<nav class="container footer-nav" aria-label="Другие разделы">${extra}<a href="pudu-cc1.html">PUDU CC1</a><a href="request-data.html">Данные заявки</a>${mail}</nav>`;
   out=out.includes('<p class="illustration-note">')
     ?out.replace('<p class="illustration-note">',secondaryNav+'<p class="illustration-note">')
     :out.replace('</footer>',secondaryNav+'</footer>');
@@ -95,7 +103,18 @@ export function sitePage(html,file,{storefront=false,config=settings}={}) {
     return tag;
   });
   out=out.replace(/<form\b(?=[^>]*(?:id="request-form"|id="repairForm"))[^>]*>/g,tag=>tag.replace(/action="[^"]*"/,`action="${settings.url.replace('://roseen.ru','://api.roseen.ru')}/api/requests"`).replace(/class="([^"]*)"/,'class="$1 ym-hide-content"')+'<div class="honeypot" aria-hidden="true"><label for="website">Оставьте это поле пустым</label><input id="website" name="website" type="text" tabindex="-1" autocomplete="off"></div>');
-  if(out.includes('id="request-form"')) {
+  if(out.includes('id="request-form"') || out.includes('id="repairForm"')) {
+    if (file==='contacts.html') {
+      out=out.replace('<div class="form-grid">', `<div class="request-mode" role="group" aria-label="Цель обращения" hidden>
+<button type="button" data-mode="repair" aria-pressed="true">Ремонт</button>
+<button type="button" data-mode="selection" aria-pressed="false">Подбор запчасти</button>
+</div><p class="mode-hint" hidden></p><div class="form-grid">`);
+    }
+    out=out.replace('id="contact"', `id="contact" pattern="${esc(contactPattern)}" title="Телефон с кодом страны, email или @имя в Telegram"`)
+      .replace('Телефон, email или Telegram','Телефон, email или @username')
+      .replace('<div class="form-footer">', `<p class="data-link"><a href="request-data.html" target="_blank" rel="noopener">Как мы работаем с данными заявки ↗</a></p><div class="form-footer">`)
+      .replace('Укажите только данные, необходимые для ответа и диагностики. Не прикладывайте паспорт, платёжные данные или пароли.', 'Не отправляйте пароли, документы с личными данными и реквизиты карт.')
+      .replace('</form>', mail ? `<div class="mail-fallback" hidden>Если форма недоступна, напишите нам на ${mail}</div></form>` : '</form>');
     out=out.replace(/(<input\b(?=[^>]*id="video_link")[^>]*?)\sname="video_link"/,'$1');
     out=out.replace(/(<span class="form-note">)(До 3 файлов)/,'<span class="form-note" id="file-help">$2');
     out=out.replace(/class="form-status"/, 'class="form-status" tabindex="-1"');

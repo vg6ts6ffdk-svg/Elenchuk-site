@@ -27,7 +27,6 @@
   }
   let first = false;
   const hero = document.querySelector('.hero-copy .brand-sequence');
-  const replay = document.querySelector('.motion-replay');
   try {
     const key = 'roseen.motion.v7.seen';
     first = !!hero && sessionStorage.getItem(key) !== '1';
@@ -57,16 +56,6 @@
     document.querySelectorAll('.hero-art .hero-image, .hero-art .hero-card').forEach((el, i) => {
       if (el.getBoundingClientRect().top < innerHeight) play(el, [{ opacity: 0 }, { opacity: 1 }], { duration, delay: 100 + i * 180 });
     });
-  }
-  if (replay) {
-    const sync = () => {
-      replay.hidden = false;
-      replay.disabled = reduced.matches;
-      replay.textContent = reduced.matches ? 'Анимация отключена настройками устройства' : '↻ Повторить анимацию';
-      replay.title = reduced.matches ? 'Анимация отключена настройками устройства' : 'Повторить появление первого экрана';
-    };
-    sync(); reduced.addEventListener('change', sync);
-    replay.addEventListener('click', () => enter());
   }
   // One shared vocabulary for service, editorial and store pages. Avoid nested
   // reveals: an image/form/card moves as one unit, never each child separately.
@@ -139,7 +128,7 @@
       const rect = el.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
       if (rect.bottom > 0 && rect.top < innerHeight) {
-        // Preserve the agreed first-session home composition and its replay.
+        // Preserve the agreed first-session home composition.
         if (opening && first && el.closest('.hero-copy, .hero-art')) seen.add(el);
         else reveal(el, opening ? Math.max(rowDelay(el), (visible++ % 3) * 70) : rowDelay(el));
       } else if (rect.top >= innerHeight && observer) {

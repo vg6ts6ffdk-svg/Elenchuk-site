@@ -49,9 +49,9 @@ async function checkVisibleTouchMotion(engine) {
   assert.equal(result.transform,'none','touch reveal never moves layout');
   assert.equal(result.finalOpacity,'1');
   await page.emulateMedia({reducedMotion:'reduce'});
-  await page.waitForFunction(()=>document.querySelector('.motion-replay')?.disabled===true);
-  assert.match(await page.locator('.motion-replay').innerText(),/отключена настройками устройства/);
-  report.interactions.push(engine+': real visible touch fade survives a swipe; no offscreen completion; stationary layout; reduced-motion explanation');
+  await page.waitForFunction(()=>document.getAnimations().length===0);
+  assert.equal(await page.locator('.motion-replay').count(),0);
+  report.interactions.push(engine+': real visible touch fade survives a swipe; no offscreen completion; stationary layout; reduced-motion cancellation');
  } finally {await ctx.close();}
 }
 async function checkSiteMotion(engine) {
@@ -221,12 +221,11 @@ try {
  await p.waitForFunction(()=>document.getAnimations().length===0,null,{timeout:150});
  assert.equal(await p.evaluate(()=>document.getAnimations().length),0,'changing reduced motion cancels entry');
  assert.equal(await p.locator('h1').evaluate(el=>getComputedStyle(el).opacity),'1');
- assert.equal(await p.locator('.motion-replay').isDisabled(),true);
+ assert.equal(await p.locator('.motion-replay').count(),0);
  await p.emulateMedia({reducedMotion:'no-preference'});
  await p.reload();assert.equal(await p.locator('html').getAttribute('data-motion-entry'),'static');
- await p.waitForFunction(()=>!document.querySelector('.motion-replay').disabled);
- await p.locator('.motion-replay').click();
- assert.ok((await p.evaluate(()=>window.motionQA)).some(a=>a.tag==='H1'),'mobile replay must animate even after the first visit');
+ assert.equal(await p.locator('.motion-replay').count(),0);
+ assert.equal(await p.evaluate(()=>window.motionQA.some(a=>a.classes==='brand-token')),false,'no repeated brand sequence');
  await p.goto(base+'/shop.html');assert.equal(await p.locator('html').getAttribute('data-motion-entry'),'static');
  await p.locator('#q').fill('TEST-OEM');await p.locator('.query-row button').click();assert.equal(new URL(p.url()).searchParams.get('q'),'TEST-OEM');await p.goBack();assert.equal(await p.locator('#q').inputValue(),'');report.interactions.push('URL query and browser Back; motion first entry and later navigation');
  // Isolated synthetic data is intercepted only in this test context, not a deployed file.

@@ -21,7 +21,7 @@ try {
   browser=await driver.launch();
   for(const width of [390,1440]) {
    const context=await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce'}),page=await context.newPage();
-   for(const file of ['index.html','services.html','directions.html','about.html','faq.html','contacts.html','news.html','briefing-2026-09-28.html',...(fs.existsSync(path.join(root,'store-data.json'))?['shop.html','cart.html','account.html']:[]),'404.html']) {
+   for(const file of ['index.html','pudu-cc1.html','request-data.html','services.html','directions.html','about.html','faq.html','contacts.html','news.html','briefing-2026-09-28.html',...(fs.existsSync(path.join(root,'store-data.json'))?['shop.html','cart.html','account.html']:[]),'404.html']) {
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/api/requests',r=>r.fulfill({status:503,contentType:'application/json',body:'{"error":"Isolated QA only"}'}));
     await page.goto(base+'/'+file);await page.evaluate(()=>document.fonts.ready);
@@ -53,10 +53,31 @@ try {
    await page.unroute('**/api/requests');await page.route('**/api/requests',r=>r.fulfill({status:response.status,contentType:'application/json',body:JSON.stringify(response.body)}));
    await page.locator('#equipment_type').selectOption({label:'Электроника'});await page.locator('#problem').fill('Isolated test only');await page.locator('#contact').fill('qa@example.test');
    await page.locator('#request-form [type=submit]').click();await page.waitForFunction(()=>document.querySelector('.form-status').classList.contains('is-error'));
-   assert.equal(await page.evaluate(()=>window.qaGoals.length),0);assert.equal(await page.locator('#problem').inputValue(),'Isolated test only');
+   assert.equal(await page.evaluate(()=>window.qaGoals.filter(([name])=>name==='request_sent').length),0);assert.equal(await page.locator('#problem').inputValue(),'Isolated test only');
    response={status:201,body:{id:99001}};await page.locator('#request-form [type=submit]').click();await page.waitForFunction(()=>document.querySelector('.form-status').classList.contains('is-success'));
-   assert.equal(await page.evaluate(()=>window.qaGoals.length),1);assert.equal(await page.locator('#problem').inputValue(),'');
+   assert.equal(await page.evaluate(()=>window.qaGoals.filter(([name])=>name==='request_sent').length),1);assert.equal(await page.locator('#problem').inputValue(),'');
    assert.equal(await page.locator('#website').getAttribute('tabindex'),'-1');
+   await page.goto(base+'/contacts.html?requestMode=selection&equipment=PUDU%20CC1#request');
+   assert.equal(await page.locator('#model').inputValue(),'PUDU CC1');
+   assert.equal(await page.locator('#equipment_type').inputValue(),'Робототехника');
+   assert.equal(await page.locator('#model').isVisible(),true);
+   assert.equal(await page.locator('#files').isVisible(),true);
+   await page.fill('#problem','Synthetic part');
+   await page.click('[data-mode=repair]');
+   assert.equal(await page.locator('#problem').inputValue(),'');
+   await page.click('[data-mode=selection]');
+   assert.equal(await page.locator('#problem').inputValue(),'Synthetic part');
+   await page.fill('#contact','x');
+   assert.equal(await page.locator('#contact').evaluate(input=>input.checkValidity()),false);
+   await page.fill('#contact','qa@example.test');
+   await page.fill('#model','');
+   await page.click('#request-form [type=submit]');
+   assert.match(await page.locator('.form-status').innerText(),/модель/);
+   await page.fill('#model','PUDU CC1');
+   const sent=page.waitForRequest(r=>r.url().endsWith('/api/requests')&&r.method()==='POST');
+   await page.click('#request-form [type=submit]');
+   assert.match((await sent).postData(),/Подбор запчасти · Synthetic part/);
+   await page.waitForSelector('.form-status.is-success');
    const requests=[];page.on('request',r=>requests.push(r.url()));await page.goto(base+'/index.html');
    assert.ok(!requests.some(u=>u.includes('store.min.js')||u.includes('store-data.json')||u.includes('mc.yandex')||u.includes('googletagmanager')));
    await context.close();
