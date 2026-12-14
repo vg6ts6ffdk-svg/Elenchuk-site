@@ -4,12 +4,14 @@
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const animations = new Set();
   let observer;
-  const mobile = matchMedia('(max-width: 1100px), (pointer: coarse)').matches;
-  const rise = [{ opacity: 0, transform: `translateY(${mobile ? 12 : 16}px)` }, { opacity: 1, transform: 'none' }];
+  const touchLayout = matchMedia('(max-width: 1100px), (pointer: coarse)');
+  let mobile = touchLayout.matches;
+  const rise = [{ opacity: 0, transform: `translateY(16px)` }, { opacity: 1, transform: 'none' }];
   // Owner's 5 October refinement: a readable fade, rather than a fast flash.
   const duration = 600;
   const tokenDuration = 350;
   const fade = [{ opacity: 0 }, { opacity: 1 }];
+  const softEntry = [{ opacity: .9 }, { opacity: 1 }];
   const seen = new WeakSet();
   const pending = new Set();
   let changes;
@@ -17,9 +19,13 @@
   function play(el, keyframes, options) {
     if (!el || reduced.matches || el.contains(document.activeElement)) return;
     try {
-      // Phones keep their layout still. Brand tokens may use their short
-      // sequence; scrolling content starts immediately inside the viewport.
-      const a = el.animate(mobile ? fade : keyframes, { ...options, ...(mobile ? { delay: el.matches('.brand-token') ? (options.delay || 0) : 0 } : {}), easing: 'cubic-bezier(.25,.1,.25,1)', fill: 'backwards' });
+      const token = el.matches('.brand-token');
+      const frames = mobile ? (token || el.matches('.brand img') ? fade : softEntry) : keyframes;
+      const a = el.animate(frames, {
+        ...options,
+        delay: mobile && !token ? 0 : options.delay || 0,
+        easing: 'cubic-bezier(.25,.1,.25,1)', fill: 'backwards'
+      });
       animations.add(a);
       a.addEventListener('finish', () => animations.delete(a), { once: true });
       a.addEventListener('cancel', () => animations.delete(a), { once: true });
@@ -29,7 +35,7 @@
   const hero = document.querySelector('.hero-copy .brand-sequence');
   try {
     const key = 'roseen.motion.v7.seen';
-    first = !!hero && sessionStorage.getItem(key) !== '1';
+    first = !!hero && !location.hash && scrollY === 0 && sessionStorage.getItem(key) !== '1';
     if (first) sessionStorage.setItem(key, '1');
   } catch { /* Restricted storage: use a static brand instead of looping. */ }
   document.documentElement.dataset.motionEntry = first && !reduced.matches ? 'first' : 'static';
@@ -79,13 +85,9 @@
     'main .hero-copy .trust', 'main .hero-art .hero-image', 'main .hero-art .hero-card',
   ].join(',');
   function reveal(el, delay = 0) {
-    if (seen.has(el)) return;
+    if (mobile || seen.has(el)) return;
     seen.add(el); pending.delete(el); observer?.unobserve(el);
     el.dataset.motionVisible = 'true';
-    if (mobile) {
-      play(el, fade, { duration });
-      return;
-    }
     // Editorial blocks have a reading order, rather than moving every paragraph
     // in a large panel at once. The panel itself and all its content stay visible
     // by default; each effect is additive and can be cancelled immediately.
@@ -104,8 +106,7 @@
       play(el, el.matches('img, .media-wrap') || el.querySelector('img') ? fade : rise, { duration, delay });
     }
   }
-  // Stagger only siblings in the same visible row. On a narrow phone every
-  // single-column card starts immediately when it enters the viewport.
+  // Stagger only desktop siblings in the same visible row.
   function rowDelay(el) {
     const parent = el.parentElement;
     if (!parent?.matches('.service-grid, .direction-grid, .steps, .fault-grid, .store-categories, .product-grid, .numbers-grid')) return 0;
@@ -114,7 +115,7 @@
     return Math.max(0, row.indexOf(el)) * 70;
   }
   function register(opening = false) {
-    if (reduced.matches) return;
+    if (mobile || reduced.matches) return;
     const candidates = [...document.querySelectorAll(selector)].filter(el =>
       !el.querySelector('.brand, .brand-sequence, h1') &&
       !el.closest('footer, .site-header, [aria-live]'));
@@ -136,8 +137,18 @@
       }
     });
   }
-  function startContent() {
+  function startContent(opening = false) {
     if (reduced.matches) return;
+    // On touch devices an observer can fire after an element has already
+    // been painted. Never reset visible content to zero during a swipe.
+    if (mobile) {
+      if (opening && !location.hash && scrollY === 0) {
+        if (first) enter(true);
+        else if (!hero) play(document.querySelector('main h1'), softEntry, { duration });
+      }
+      first = false;
+      return;
+    }
     if ('IntersectionObserver' in window) {
       try {
         observer = new IntersectionObserver(entries => {
@@ -161,9 +172,8 @@
       changes.observe(main, { childList: true, subtree: true });
     }
   }
-  // Wait for a real first paint on mobile; subsequent pages get their own short
-  // content entrance while the brand sequence remains session-scoped.
-  const start = () => requestAnimationFrame(() => requestAnimationFrame(startContent));
+  // Start with the parsed document. Never replay the entrance on resume.
+  const start = () => startContent(true);
   if (document.readyState !== 'loading') start();
   else addEventListener('DOMContentLoaded', start, { once: true });
   document.querySelectorAll('details.faq').forEach(details => {
@@ -175,8 +185,12 @@
   document.addEventListener('focusin', e => {
     animations.forEach(a => { if (a.effect?.target?.contains(e.target)) a.cancel(); });
   });
-  // Opacity-only touch effects do not move the page and must finish during a
-  // swipe. Cancelling on every touchmove made all scroll reveals invisible.
+  touchLayout.addEventListener('change', event => {
+    stop();
+    mobile = event.matches;
+    first = false;
+    startContent();
+  });
   const header = document.querySelector('.site-header');
   let headerFrame = false;
   function updateHeader() {
@@ -187,7 +201,7 @@
     if (!headerFrame) { headerFrame = true; requestAnimationFrame(updateHeader); }
   }, { passive: true });
   updateHeader();
-  reduced.addEventListener('change', e => { if (e.matches) stop(); else startContent(); });
+  reduced.addEventListener('change', e => { first = false; if (e.matches) stop(); else startContent(); });
   addEventListener('pageshow', e => {
     if (e.persisted) { stop(); first = false; startContent(); updateHeader(); }
   });
