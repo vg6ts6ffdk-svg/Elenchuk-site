@@ -22,36 +22,31 @@ async function checkVisibleTouchMotion(engine) {
  const page=await ctx.newPage();
  try {
   await page.goto(base+'/index.html');
-  await page.locator('.direction-card').first().waitFor();
-  await page.evaluate(async()=>{
-   const el=document.querySelector('.direction-card');
-   scrollTo({top:scrollY+el.getBoundingClientRect().top-innerHeight-60,behavior:'instant'});
-   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-  });
-  assert.equal(await page.locator('.direction-card').first().getAttribute('data-motion-visible'),null,'touch reveal must not finish below the viewport');
+  // Reproduce a fast swipe, a partial entry and a reverse scroll on iOS.
   const result=await page.evaluate(async()=>{
-   const el=document.querySelector('.direction-card');
-   scrollBy({top:110,behavior:'instant'});
-   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-   const a=el.getAnimations()[0];
-   if(!a)return {started:false};
-   a.currentTime=120;
-   document.dispatchEvent(new Event('touchmove'));
-   const during={started:true,state:a.playState,opacity:Number(getComputedStyle(el).opacity),duration:a.effect.getTiming().duration,transform:getComputedStyle(el).transform,top:el.getBoundingClientRect().top};
-   await a.finished;
-   return {...during,finalOpacity:getComputedStyle(el).opacity};
+    await document.fonts.ready;
+    const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+    const targets=['.service-card','#directions .section-head','.direction-card','.step','#request-form','.faq','.step','.direction-card'];
+    const failures=[];
+    for(const selector of targets) {
+      const el=document.querySelector(selector);
+      for(const inset of [-60, 12, 110, Math.floor(innerHeight/2)]) {
+        scrollTo({top:scrollY+el.getBoundingClientRect().top-innerHeight+inset,behavior:'instant'});
+        await frame(); await frame();
+        document.dispatchEvent(new Event('touchmove'));
+        const style=getComputedStyle(el);
+        if(style.opacity!=='1'||style.transform!=='none'||el.getAnimations().length) {
+          failures.push({selector,inset,opacity:style.opacity,transform:style.transform});
+        }
+      }
+    }
+    return failures;
   });
-  assert.equal(result.started,true,'visible card has a real animation');
-  assert.equal(result.state,'running','a swipe must not cancel the visible opacity effect');
-  assert.equal(result.duration,600,"content uses the slower duration for the owner's refinement");
-  assert.ok(result.opacity>0 && result.opacity<.6,'early fade must remain gradual, not nearly complete at 120ms');
-  assert.ok(result.top<844 && result.top>0);
-  assert.equal(result.transform,'none','touch reveal never moves layout');
-  assert.equal(result.finalOpacity,'1');
+  assert.deepEqual(result,[],'scrolling must keep cards, text and the form fully visible');
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.waitForFunction(()=>document.getAnimations().length===0);
   assert.equal(await page.locator('.motion-replay').count(),0);
-  report.interactions.push(engine+': real visible touch fade survives a swipe; no offscreen completion; stationary layout; reduced-motion cancellation');
+  report.interactions.push(engine+': no dimming on partial entry, fast swipes or reverse scrolling');
  } finally {await ctx.close();}
 }
 async function checkSiteMotion(engine) {
@@ -75,12 +70,12 @@ async function checkSiteMotion(engine) {
   }
   await page.goto(base+'/services.html');
   const card=page.locator('.service-card').first();await card.scrollIntoViewIfNeeded();
-  await page.waitForFunction(()=>window.motionQA.some(a=>a.classes.includes('service-card')));
-  const count=await page.evaluate(()=>window.motionQA.filter(a=>a.classes.includes('service-card')).length);
+  assert.equal(await card.evaluate(el=>getComputedStyle(el).opacity),'1');
   await page.locator('h1').scrollIntoViewIfNeeded();await card.scrollIntoViewIfNeeded();
   await page.waitForTimeout(450);
-  assert.equal(await page.evaluate(()=>window.motionQA.filter(a=>a.classes.includes('service-card')).length),count,'cards reveal once per visit');
+  assert.equal(await page.evaluate(()=>window.motionQA.filter(a=>a.classes.includes('service-card')).length),0,'cards stay visible throughout the visit');
   await page.goto(base+'/contacts.html#request');
+  assert.equal(await page.locator('#request-form').evaluate(el=>getComputedStyle(el).opacity),'1');
   await page.locator('.form-options summary').click();
   await page.locator('#model').focus();
   assert.equal(await page.locator('#model').evaluate(el=>el===document.activeElement),true,'form focus remains available');
@@ -89,7 +84,7 @@ async function checkSiteMotion(engine) {
   await page.goto(base+'/faq.html');await page.locator('.faq summary').first().click();
   assert.equal(await page.evaluate(()=>document.getAnimations().length),0,'FAQ stays static with reduced motion');
   assert.equal(await page.locator('.faq p').first().evaluate(el=>getComputedStyle(el).opacity),'1');
-  report.interactions.push(engine+': mobile motion on 11 service/store/news pages; one-time scroll cards; form focus; reduced-motion FAQ');
+  report.interactions.push(engine+': mobile motion on 11 service/store/news pages; stable scroll cards; form focus; reduced-motion FAQ');
  } finally { await ctx.close(); }
 }
 async function checkMobileNavigation(engine) {
@@ -212,7 +207,7 @@ try {
  await p.goto(base+'/index.html');assert.equal(await p.locator('html').getAttribute('data-motion-entry'),'first');
  await p.waitForFunction(()=>window.motionQA.some(a=>a.tag==='H1'));
  const entry=await p.evaluate(()=>window.motionQA);
- assert.ok(entry.some(a=>a.tag==='H1'),'headline should enter with the composition');
+ assert.ok(entry.some(a=>a.tag==='H1' && a.options.duration===600 && a.frames[0].opacity>=.9),'headline stays readable during first entry');
  const tokens=entry.filter(a=>a.classes==='brand-token');
  assert.equal(tokens.length,3);assert.deepEqual(tokens.map(a=>a.options.delay),[0,180,360]);
  assert.ok(entry.every(a=>a.options.duration+(a.options.delay||0)<=900),'entry exceeds the short motion budget');
@@ -225,7 +220,7 @@ try {
  await p.emulateMedia({reducedMotion:'no-preference'});
  await p.reload();assert.equal(await p.locator('html').getAttribute('data-motion-entry'),'static');
  assert.equal(await p.locator('.motion-replay').count(),0);
- assert.equal(await p.evaluate(()=>window.motionQA.some(a=>a.classes==='brand-token')),false,'no repeated brand sequence');
+ assert.equal(await p.evaluate(()=>window.motionQA.some(a=>a.classes==='brand-token'||a.tag==='H1')),false,'no repeated home sequence');
  await p.goto(base+'/shop.html');assert.equal(await p.locator('html').getAttribute('data-motion-entry'),'static');
  await p.locator('#q').fill('TEST-OEM');await p.locator('.query-row button').click();assert.equal(new URL(p.url()).searchParams.get('q'),'TEST-OEM');await p.goBack();assert.equal(await p.locator('#q').inputValue(),'');report.interactions.push('URL query and browser Back; motion first entry and later navigation');
  // Isolated synthetic data is intercepted only in this test context, not a deployed file.
