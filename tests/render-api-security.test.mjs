@@ -52,6 +52,7 @@ test('foreign origins, malformed fields, signatures and excess uploads fail with
   assert.equal((await request('/api/requests',{method:'POST',headers:{Origin:'https://attacker.invalid'},body:form()})).status,403);untouched();
   const invalids=[form(Buffer.from('not a PNG')),form(png,'qa.html'),form(Buffer.alloc(3*1024*1024+1))];
   const blank=form();blank.set('problem','   ');invalids.push(blank);
+  const unusable=form();unusable.set('contact','x');invalids.push(unusable);
   const oversized=form();oversized.set('contact','a'.repeat(301));invalids.push(oversized);
   const repeated=form();repeated.append('contact','second@example.test');invalids.push(repeated);
   const extraField=form();extraField.set('extra','invalid');invalids.push(extraField);
