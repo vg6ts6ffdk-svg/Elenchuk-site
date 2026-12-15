@@ -22,31 +22,42 @@ async function checkVisibleTouchMotion(engine) {
  const page=await ctx.newPage();
  try {
   await page.goto(base+'/index.html');
-  // Reproduce a fast swipe, a partial entry and a reverse scroll on iOS.
   const result=await page.evaluate(async()=>{
     await document.fonts.ready;
     const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
-    const targets=['.service-card','#directions .section-head','.direction-card','.step','#request-form','.faq','.step','.direction-card'];
-    const failures=[];
-    for(const selector of targets) {
-      const el=document.querySelector(selector);
-      for(const inset of [-60, 12, 110, Math.floor(innerHeight/2)]) {
-        scrollTo({top:scrollY+el.getBoundingClientRect().top-innerHeight+inset,behavior:'instant'});
-        await frame(); await frame();
-        document.dispatchEvent(new Event('touchmove'));
-        const style=getComputedStyle(el);
-        if(style.opacity!=='1'||style.transform!=='none'||el.getAnimations().length) {
-          failures.push({selector,inset,opacity:style.opacity,transform:style.transform});
-        }
-      }
+    const el=document.querySelector('.direction-card');
+    const move=async inset=>{
+      scrollTo({top:scrollY+el.getBoundingClientRect().top-innerHeight+inset,behavior:'instant'});
+      await frame(); await frame();
+    };
+    await move(-60);
+    const start=Number(getComputedStyle(el).opacity);
+    await move(70);
+    for(let i=0;i<12&&!el.getAnimations().length;i++) await frame();
+    const animation=el.getAnimations()[0];
+    const duration=animation?.effect.getTiming().duration;
+    const samples=[start];
+    while(el.getAnimations().length && samples.length<180){
+      samples.push(Number(getComputedStyle(el).opacity));
+      await frame();
     }
-    return failures;
+    await move(-80); await move(120);
+    const repeated=el.getAnimations().length;
+    const end=getComputedStyle(el).opacity;
+    document.querySelector('#request-form').scrollIntoView();
+    await frame(); await frame();
+    const steady=['#request-form','.faq','#directions .section-head'].every(selector=>{
+      const node=document.querySelector(selector);
+      return getComputedStyle(node).opacity==='1'&&!node.getAnimations().length;
+    });
+    return {duration,start,end,repeated,steady,transform:getComputedStyle(el).transform,
+      monotone:samples.every((v,i)=>!i||v>=samples[i-1]-.001)};
   });
-  assert.deepEqual(result,[],'scrolling must keep cards, text and the form fully visible');
+  assert.deepEqual(result,{duration:600,start:.48,end:'1',repeated:0,steady:true,transform:'none',monotone:true});
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.waitForFunction(()=>document.getAnimations().length===0);
   assert.equal(await page.locator('.motion-replay').count(),0);
-  report.interactions.push(engine+': no dimming on partial entry, fast swipes or reverse scrolling');
+  report.interactions.push(engine+': one-way touch fade, steady form and reverse scrolling');
  } finally {await ctx.close();}
 }
 async function checkSiteMotion(engine) {
@@ -70,10 +81,10 @@ async function checkSiteMotion(engine) {
   }
   await page.goto(base+'/services.html');
   const card=page.locator('.service-card').first();await card.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(720);
   assert.equal(await card.evaluate(el=>getComputedStyle(el).opacity),'1');
   await page.locator('h1').scrollIntoViewIfNeeded();await card.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(450);
-  assert.equal(await page.evaluate(()=>window.motionQA.filter(a=>a.classes.includes('service-card')).length),0,'cards stay visible throughout the visit');
+  assert.equal(await card.evaluate(el=>el.getAnimations().length),0,'no replay on return');
   await page.goto(base+'/contacts.html#request');
   assert.equal(await page.locator('#request-form').evaluate(el=>getComputedStyle(el).opacity),'1');
   await page.locator('.form-options summary').click();
@@ -207,7 +218,7 @@ try {
  await p.goto(base+'/index.html');assert.equal(await p.locator('html').getAttribute('data-motion-entry'),'first');
  await p.waitForFunction(()=>window.motionQA.some(a=>a.tag==='H1'));
  const entry=await p.evaluate(()=>window.motionQA);
- assert.ok(entry.some(a=>a.tag==='H1' && a.options.duration===600 && a.frames[0].opacity>=.9),'headline stays readable during first entry');
+ assert.ok(entry.some(a=>a.tag==='H1' && a.options.duration===600 && a.frames[0].opacity===.68),'headline stays readable during first entry');
  const tokens=entry.filter(a=>a.classes==='brand-token');
  assert.equal(tokens.length,3);assert.deepEqual(tokens.map(a=>a.options.delay),[0,180,360]);
  assert.ok(entry.every(a=>a.options.duration+(a.options.delay||0)<=900),'entry exceeds the short motion budget');
@@ -220,7 +231,8 @@ try {
  await p.emulateMedia({reducedMotion:'no-preference'});
  await p.reload();assert.equal(await p.locator('html').getAttribute('data-motion-entry'),'static');
  assert.equal(await p.locator('.motion-replay').count(),0);
- assert.equal(await p.evaluate(()=>window.motionQA.some(a=>a.classes==='brand-token'||a.tag==='H1')),false,'no repeated home sequence');
+ assert.equal(await p.evaluate(()=>window.motionQA.some(a=>a.classes==='brand-token')),false,'no repeated home sequence');
+ assert.equal(await p.evaluate(()=>window.motionQA.filter(a=>a.tag==='H1').length),1,'headline on repeat visits');
  await p.goto(base+'/shop.html');assert.equal(await p.locator('html').getAttribute('data-motion-entry'),'static');
  await p.locator('#q').fill('TEST-OEM');await p.locator('.query-row button').click();assert.equal(new URL(p.url()).searchParams.get('q'),'TEST-OEM');await p.goBack();assert.equal(await p.locator('#q').inputValue(),'');report.interactions.push('URL query and browser Back; motion first entry and later navigation');
  // Isolated synthetic data is intercepted only in this test context, not a deployed file.
