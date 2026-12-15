@@ -11,16 +11,16 @@
   const duration = 600;
   const tokenDuration = 350;
   const fade = [{ opacity: 0 }, { opacity: 1 }];
-  const softEntry = [{ opacity: .9 }, { opacity: 1 }];
+  const softEntry = [{ opacity: .68 }, { opacity: 1 }];
   const seen = new WeakSet();
   const pending = new Set();
   let changes;
-  const stop = () => { animations.forEach(a => a.cancel()); animations.clear(); observer?.disconnect(); changes?.disconnect(); pending.clear(); };
+  const stop = () => { animations.forEach(a => a.cancel()); animations.clear(); observer?.disconnect(); changes?.disconnect(); pending.forEach(el => delete el.dataset.motionWaiting); pending.clear(); };
   function play(el, keyframes, options) {
     if (!el || reduced.matches || el.contains(document.activeElement)) return;
     try {
       const token = el.matches('.brand-token');
-      const frames = mobile ? (token || el.matches('.brand img') ? fade : softEntry) : keyframes;
+      const frames = mobile ? (token || el.matches('.brand img') ? fade : keyframes === rise ? softEntry : keyframes) : keyframes;
       const a = el.animate(frames, {
         ...options,
         delay: mobile && !token ? 0 : options.delay || 0,
@@ -34,7 +34,7 @@
   let first = false;
   const hero = document.querySelector('.hero-copy .brand-sequence');
   try {
-    const key = 'roseen.motion.v7.seen';
+    const key = 'roseen.motion.v8.seen';
     first = !!hero && !location.hash && scrollY === 0 && sessionStorage.getItem(key) !== '1';
     if (first) sessionStorage.setItem(key, '1');
   } catch { /* Restricted storage: use a static brand instead of looping. */ }
@@ -56,6 +56,7 @@
       ['.hero-copy .trust', 300],
     ];
     entry.forEach(([selector, delay]) => {
+      if (mobile && selector !== '.hero-copy h1') return;
       const el = document.querySelector(selector);
       if (el && el.getBoundingClientRect().top < innerHeight) play(el, rise, { duration, delay });
     });
@@ -137,6 +138,36 @@
       }
     });
   }
+  // Prepare only cards entirely below the fold. The first visible frame
+  // already has the starting opacity, even when iOS delivers entries late.
+  function watchTouchCards() {
+    if (!window.IntersectionObserver) return;
+    try {
+      observer = new IntersectionObserver(entries => {
+        for (const { target: el, isIntersecting } of entries) {
+          if (!isIntersecting || !pending.delete(el)) continue;
+          observer.unobserve(el);
+          seen.add(el);
+          const top = el.getBoundingClientRect().top;
+          const opacity = Number(getComputedStyle(el).opacity);
+          delete el.dataset.motionWaiting;
+          if (top < innerHeight * .6 || opacity >= 1) continue;
+          el.dataset.motionVisible = 'true';
+          play(el, [{ opacity }, { opacity: 1 }], { duration });
+        }
+      });
+      const cards = document.querySelectorAll('main :is(.service-card,.direction-card,.fault-card,.step,.hero-image,.inner-image,.media-wrap,.briefing-card)');
+      for (const el of cards) {
+        if (seen.has(el) || el.closest('form,[aria-live]') || el.querySelector('form,input,button')) continue;
+        const rect = el.getBoundingClientRect();
+        if (!rect.height || !rect.width) continue;
+        if (rect.top < innerHeight) { seen.add(el); continue; }
+        observer.observe(el);
+        pending.add(el);
+        el.dataset.motionWaiting = 'true';
+      }
+    } catch { stop(); }
+  }
   function startContent(opening = false) {
     if (reduced.matches) return;
     // On touch devices an observer can fire after an element has already
@@ -144,9 +175,14 @@
     if (mobile) {
       if (opening && !location.hash && scrollY === 0) {
         if (first) enter(true);
-        else if (!hero) play(document.querySelector('main h1'), softEntry, { duration });
+        else {
+          play(document.querySelector('main h1'), softEntry, { duration });
+          const image = document.querySelector('.hero-art .hero-image');
+          if (image && image.getBoundingClientRect().top < innerHeight) play(image, fade, { duration });
+        }
       }
       first = false;
+      watchTouchCards();
       return;
     }
     if ('IntersectionObserver' in window) {
@@ -183,6 +219,13 @@
     });
   });
   document.addEventListener('focusin', e => {
+    const card = e.target.closest?.('[data-motion-waiting]');
+    if (card) {
+      pending.delete(card);
+      observer?.unobserve(card);
+      seen.add(card);
+      delete card.dataset.motionWaiting;
+    }
     animations.forEach(a => { if (a.effect?.target?.contains(e.target)) a.cancel(); });
   });
   touchLayout.addEventListener('change', event => {

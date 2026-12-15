@@ -39,7 +39,12 @@
   html { scroll-behavior:auto; }
   .site-header { transition:none; }
   .site-header.is-scrolled { box-shadow:none; }
-  .step[data-motion-visible]::before { animation:none; }
+  .step[data-motion-visible]::before { animation:stepLight .6s ease-out; }
+  @keyframes stepLight { from { opacity:.15; } to { opacity:1; } }
+  @media (prefers-reduced-motion:no-preference) {
+    main [data-motion-waiting]:not(:focus-within) { opacity:.48; }
+    .btn { transition:filter .14s; }
+  }
 }
 @media (prefers-reduced-motion:reduce) {
   html { scroll-behavior:auto; }
